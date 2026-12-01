@@ -226,3 +226,30 @@ This file is updated after every prompt so you can follow **what was built**, **
 
 - **Next — MCP Server (`src/psagent/mcp_server.py`)**: Expose `search_docs`, `describe_database`, and `run_sql` over the Model Context Protocol (`mcp`) so external IDEs and desktop clients can invoke NorthStar Rev tools directly.
 - **Final Polish (`README.md` & CI)**: Document full setup, ingestion, Streamlit UI, evaluation, and MCP usage end-to-end.
+
+---
+
+## Prompt 10 — MCP Server (`src/psagent/mcp_server.py` & `README.md`)
+
+### How It Works From the Foundation
+
+1. **What MCP Is and Why `FastMCP` Fits Here**:
+   - The **Model Context Protocol (MCP)** lets external AI clients (like Claude Desktop or the MCP Inspector) discover and call our local tools over a standardized **stdio** JSON-RPC channel.
+   - Instead of re-implementing retrieval or SQL safety logic, `mcp_server.py` wraps our existing `tools.search_docs`, `tools.describe_database`, and `tools.run_sql` functions with `@mcp.tool(...)`, inheriting every guardrail (read-only URI mode, single-`SELECT` validation, `LIMIT 100`, timeout, and `[source: filename]` citations).
+
+2. **Stdio Safety and Path Anchoring**:
+   - Over `stdio` transport, `stdout` is strictly reserved for JSON-RPC frames—so none of the wrapped tool functions print debug text to `stdout`.
+   - External MCP clients often launch `python -m psagent.mcp_server` from outside the repo folder (for example, `C:\Windows\System32`). `_resolve_repo_path()` anchors relative `data/ps.db` and `chroma_db/` paths to `_REPO_ROOT` while leaving absolute paths (such as `tmp_path` in tests) untouched.
+
+3. **Client Registration & Testing (`README.md`)**:
+   - Added a `claude_desktop_config.json` snippet pointing to `.venv\Scripts\python.exe -m psagent.mcp_server` with `PYTHONPATH` set to `src`.
+   - Added the `npx @modelcontextprotocol/inspector` command to interactively inspect and call all three tools before wiring into a desktop client.
+
+### How Everything Connects End-to-End
+
+Every layer of `ps-knowledge-agent` now shares the exact same core modules:
+- **Data & Ingestion**: `scripts/make_mock_data.py` → `data/docs/*.md` + `data/ps.db` → `ingest.py` (`chroma_db/`).
+- **Capabilities**: `retriever.py` + `sql_tool.py` → `tools.py`.
+- **Consumers**:
+  1. Built-in explicit agent loop (`agent.py` + `llm.py`) → CLI, `app/streamlit_app.py`, and `eval/run_eval.py`.
+  2. External MCP clients (`mcp_server.py`) → Claude Desktop / MCP Inspector.
