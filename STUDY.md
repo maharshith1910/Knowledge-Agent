@@ -138,3 +138,64 @@ This file is updated after every prompt so you can follow **what was built**, **
 
 - **Next — Swappable LLM Interface (`llm.py`)**: Define a small `LLMProvider` interface returning either text or tool calls, backed by Gemini (`google-genai`) for real runs and a deterministic `FakeLLM` for offline tests.
 - **Tool Wiring (`tools.py`) & Agent Loop (`agent.py`)**: Expose `search_docs` (`retriever.search`), `describe_db_schema` (`sql_tool.describe_schema`), and `run_sql` (`sql_tool.run_select`) so the agent can inspect schema, run SQL, search markdown runbooks, and cite both sources in one answer.
+
+---
+
+## Prompt 7 — LLM Interface, Tool Registry, and Explicit Agent Loop (`llm.py`, `tools.py`, `agent.py`)
+
+### How It Works From the Foundation
+
+1. **Swappable LLM Provider (`src/psagent/llm.py`)**:
+   - Defines provider-neutral dataclasses (`ToolSpec`, `ToolCall`, `LLMResponse`) and a tiny `LLMProvider` protocol with one method: `generate(system_prompt, messages, tools) -> LLMResponse`.
+   - **`GeminiLLM`**: Calls `google-genai` with `AutomaticFunctionCallingConfig(disable=True)` so the SDK never hides or auto-runs tool calls behind our back.
+   - **`FakeLLM`**: Plays back a scripted sequence of `LLMResponse`s and records every call (`system_prompt`, `messages`, `tools`) so tests verify the exact agent loop offline with zero API keys.
+
+2. **Canonical Tool Definitions (`src/psagent/tools.py`)**:
+   - Exposes three tools with JSON Schemas and plain-text outputs:
+     - `search_docs(query, k=4)` → calls `retriever.search()` and formats each hit with `[source: filename]`.
+     - `describe_database()` → calls `sql_tool.describe_schema()` to return tables, columns, and 2 sample rows each.
+     - `run_sql(sql)` → calls `sql_tool.run_select()` and returns formatted rows or a self-correction error hint.
+   - `execute_tool()` catches unknown tool names or bad arguments and returns readable strings rather than crashing the loop.
+
+3. **Explicit Agent Loop (`src/psagent/agent.py`)**:
+   - Runs `for step_num in range(1, MAX_STEPS + 1)` (`MAX_STEPS = 6`):
+     1. Sends `SYSTEM_PROMPT`, conversation `messages`, and the 3 `ToolSpec`s to `LLMProvider.generate()`.
+     2. If `response.tool_calls` is empty, returns `AgentResult(final_answer, trace, steps_used, stopped_reason="completed")`.
+     3. Otherwise, executes each tool call, records an `AgentStep(step, tool_name, arguments, result_preview)` in `trace`, appends both the assistant tool-call message and tool outputs to `messages`, and loops.
+     4. Stops cleanly with `stopped_reason="max_steps"` if step 6 finishes without a final answer.
+   - Provides a CLI: `python -m psagent.agent "question"`.
+
+### How We Plan to Connect the Next Pieces
+
+- **Next — MCP Server (`mcp_server.py`)**: Reuse the exact same functions from `tools.py` / `retriever.py` / `sql_tool.py` to expose NorthStar Rev's doc search and read-only SQL tools over the Model Context Protocol (`mcp`).
+- **UI & Evaluation (`app/streamlit_app.py`, `eval/run_eval.py`)**: Connect Streamlit to `run_agent()` so users can ask questions and expand the `AgentStep` trace in the UI, and run `eval/questions.json` to score tool selection, SQL accuracy, and citation faithfulness.
+
+---
+
+## Prompt 8 — Evaluation Benchmark (`eval/questions.json` & `eval/run_eval.py`)
+
+### How It Works From the Foundation
+
+1. **Ground-Truth Question Set (`eval/questions.json`)**:
+   - Contains **15 curated questions** verified directly against the generated `data/docs/*.md` files and `data/ps.db` (`seed=42`):
+     - **5 docs-only (`D1`–`D5`)**: Error codes (`NSR-FILE-204`, `NSR-API-429`), SEV-1 SLAs, Cognos-to-Looker tolerances, and Playwright flake rules.
+     - **5 SQL-only (`S1`–`S5`)**: Exact counts and lists (`Enterprise=12`, `Strategic=8`, `Growth=10`, `15` duplicate Cognos reports, `Open SEV-1` customers, `Hypercare=9` / `Live=9`).
+     - **3 two-tool (`B1`–`B3`)**: Require querying `data/ps.db` first (e.g., Vanguard MedTech's tier or Aurelia Pharma's ERP) and then looking up policy/remediation in markdown docs.
+     - **2 unanswerable (`U1`–`U2`)**: Out-of-scope questions (stock price, Boston Wi-Fi password) where the agent must refuse instead of hallucinating.
+
+2. **Full Tool Output Capture (`AgentStep.raw_output`)**:
+   - `AgentStep.result_preview` truncates tool text to 160 characters for terminal display, which would hide lower-ranked chunks (`k=4`) during evaluation.
+   - Adding `raw_output: str = ""` to `AgentStep` lets `run_eval.py` check whether `expected_source` truly appeared in any chunk returned by `search_docs`.
+
+3. **Five Evaluation Metrics (`eval/run_eval.py`)**:
+   - **Tool-routing accuracy**: Did the agent invoke the expected tools without cross-calling the wrong source (e.g., calling `run_sql` on a docs-only question)?
+   - **Retrieval hit rate**: For questions with an `expected_source`, was that filename retrieved by `search_docs`?
+   - **Keyword match rate**: Did the final answer include all ground-truth `expected_keywords`?
+   - **Refusal correctness**: For `unanswerable` questions, did the answer explicitly state that the information is unavailable?
+   - **Average steps**: Mean `steps_used` across evaluated questions.
+   - Prints a Markdown table to stdout, saves it to `eval/results.md`, and supports `--limit N` for fast spot-checks.
+
+### How We Plan to Connect the Next Pieces
+
+- **Next — MCP Server (`src/psagent/mcp_server.py`)**: Expose `search_docs`, `describe_database`, and `run_sql` as Model Context Protocol tools so external AI clients can use the same verified backend.
+- **Streamlit Web UI (`app/streamlit_app.py`)**: Interactive chat interface calling `run_agent()`, displaying `[source: filename]` citations, expandable SQL queries, and step-by-step tool traces.

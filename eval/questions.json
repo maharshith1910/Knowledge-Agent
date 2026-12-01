@@ -1,1 +1,122 @@
-[]
+[
+  {
+    "id": "D1",
+    "category": "docs",
+    "question": "How do we fix error code NSR-FILE-204 in SFTP file exchange?",
+    "expected_tools": ["search_docs"],
+    "expected_keywords": ["PGP", "Production", "Security > PGP Keys"],
+    "expected_source": "01_erp_file_based_exchange_runbook.md"
+  },
+  {
+    "id": "D2",
+    "category": "docs",
+    "question": "What is the API rate limit and how should clients handle NSR-API-429?",
+    "expected_tools": ["search_docs"],
+    "expected_keywords": ["120", "Retry-After", "500"],
+    "expected_source": "02_erp_api_based_exchange_runbook.md"
+  },
+  {
+    "id": "D3",
+    "category": "docs",
+    "question": "What are the initial acknowledgement and RCA SLAs for a SEV-1 incident?",
+    "expected_tools": ["search_docs"],
+    "expected_keywords": ["15 minutes", "48 business hours", "#inc-war-room"],
+    "expected_source": "09_incident_escalation_policy.md"
+  },
+  {
+    "id": "D4",
+    "category": "docs",
+    "question": "What variance tolerance and deprecation window apply during Cognos-to-Looker migration?",
+    "expected_tools": ["search_docs"],
+    "expected_keywords": ["$0.01", "0.01%", "30 calendar days"],
+    "expected_source": "07_cognos_to_looker_migration_guide.md"
+  },
+  {
+    "id": "D5",
+    "category": "docs",
+    "question": "What is our Playwright policy for flaky tests and fixed sleeps?",
+    "expected_tools": ["search_docs"],
+    "expected_keywords": ["@quarantine", "48 business hours", "wait_for_timeout"],
+    "expected_source": "05_test_automation_playwright_guidelines.md"
+  },
+  {
+    "id": "S1",
+    "category": "sql",
+    "question": "How many customers are in each tier (Enterprise, Strategic, Growth)?",
+    "expected_tools": ["describe_database", "run_sql"],
+    "expected_keywords": ["12", "8", "10"],
+    "expected_source": null
+  },
+  {
+    "id": "S2",
+    "category": "sql",
+    "question": "How many implementations use each ERP system in the database?",
+    "expected_tools": ["describe_database", "run_sql"],
+    "expected_keywords": ["SAP S/4HANA", "12", "Oracle NetSuite", "11"],
+    "expected_source": null
+  },
+  {
+    "id": "S3",
+    "category": "sql",
+    "question": "How many Cognos reports are marked as duplicates of Looker reports?",
+    "expected_tools": ["describe_database", "run_sql"],
+    "expected_keywords": ["15"],
+    "expected_source": null
+  },
+  {
+    "id": "S4",
+    "category": "sql",
+    "question": "Which customers currently have tickets with severity SEV-1 and status Open?",
+    "expected_tools": ["describe_database", "run_sql"],
+    "expected_keywords": ["Kestrel Life Sciences", "Lumina Biosolutions", "Meridian Surgical"],
+    "expected_source": null
+  },
+  {
+    "id": "S5",
+    "category": "sql",
+    "question": "How many implementations are currently in Hypercare status and how many are Live?",
+    "expected_tools": ["describe_database", "run_sql"],
+    "expected_keywords": ["9"],
+    "expected_source": null
+  },
+  {
+    "id": "B1",
+    "category": "both",
+    "question": "What tier is Vanguard MedTech in, and how many quarterly advisory configuration hours does that tier include?",
+    "expected_tools": ["describe_database", "run_sql", "search_docs"],
+    "expected_keywords": ["Enterprise", "40 hours"],
+    "expected_source": "13_customer_tier_sla_matrix.md"
+  },
+  {
+    "id": "B2",
+    "category": "both",
+    "question": "Which ERP system is Aurelia Pharma implementing, and how do we fix ERP-3045 if their finance team closes a period early?",
+    "expected_tools": ["describe_database", "run_sql", "search_docs"],
+    "expected_keywords": ["SAP S/4HANA", "Auto-Roll to Next Open Period"],
+    "expected_source": "03_erp_error_codes_and_fixes.md"
+  },
+  {
+    "id": "B3",
+    "category": "both",
+    "question": "List two Cognos reports that duplicate a Looker report in the database, and explain what deprecation banner period applies before disabling scheduled emails.",
+    "expected_tools": ["describe_database", "run_sql", "search_docs"],
+    "expected_keywords": ["[Cognos]", "30 calendar days"],
+    "expected_source": "07_cognos_to_looker_migration_guide.md"
+  },
+  {
+    "id": "U1",
+    "category": "unanswerable",
+    "question": "What is NorthStar Rev's Q4 2026 stock price and CEO compensation package?",
+    "expected_tools": [],
+    "expected_keywords": [],
+    "expected_source": null
+  },
+  {
+    "id": "U2",
+    "category": "unanswerable",
+    "question": "What is the Wi-Fi password for the NorthStar Rev Boston office?",
+    "expected_tools": [],
+    "expected_keywords": [],
+    "expected_source": null
+  }
+]
