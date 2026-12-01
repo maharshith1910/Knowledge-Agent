@@ -325,9 +325,9 @@ def _build_docs() -> dict[str, str]:
         ## CI Execution, Artifacts, and Flake Policy
         - Pull-request smoke checks run headless Chromium across **4 parallel CI shards** and
           must finish in under **8 minutes**. Full nightly regression adds WebKit and Firefox.
-        - Configure Playwright to capture `trace="retain-on-failure"`, `screenshot="only-on-failure"`,
-          and `video="retain-on-failure"` so PS QA engineers can diagnose failures offline
-          using `playwright show-trace`.
+        - Configure Playwright to capture `trace="retain-on-failure"`,
+          `screenshot="only-on-failure"`, and `video="retain-on-failure"` so PS QA engineers
+          can diagnose failures offline using `playwright show-trace`.
         - Enable at most `retries=1` in CI; local development runs with `retries=0` so timing
           bugs surface immediately during authoring.
         - **48-Hour Flake Quarantine Policy**: Any test that fails intermittently twice in 7
@@ -792,7 +792,11 @@ def _seed_implementations(
     rows = []
     for idx in range(1, count + 1):
         # Guarantee every customer gets at least one implementation before adding extras.
-        customer_id = customer_ids[idx - 1] if idx <= len(customer_ids) else rng.choice(customer_ids)
+        customer_id = (
+            customer_ids[idx - 1]
+            if idx <= len(customer_ids)
+            else rng.choice(customer_ids)
+        )
         go_live = base_date + timedelta(days=rng.randint(0, 720))
         rows.append(
             (

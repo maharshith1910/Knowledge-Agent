@@ -34,9 +34,9 @@ All browser tests live under `tests/e2e/` and are split into two layers:
 ## CI Execution, Artifacts, and Flake Policy
 - Pull-request smoke checks run headless Chromium across **4 parallel CI shards** and
   must finish in under **8 minutes**. Full nightly regression adds WebKit and Firefox.
-- Configure Playwright to capture `trace="retain-on-failure"`, `screenshot="only-on-failure"`,
-  and `video="retain-on-failure"` so PS QA engineers can diagnose failures offline
-  using `playwright show-trace`.
+- Configure Playwright to capture `trace="retain-on-failure"`,
+  `screenshot="only-on-failure"`, and `video="retain-on-failure"` so PS QA engineers
+  can diagnose failures offline using `playwright show-trace`.
 - Enable at most `retries=1` in CI; local development runs with `retries=0` so timing
   bugs surface immediately during authoring.
 - **48-Hour Flake Quarantine Policy**: Any test that fails intermittently twice in 7

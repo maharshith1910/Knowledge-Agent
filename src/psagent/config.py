@@ -22,6 +22,9 @@ class Settings:
     chroma_dir: Path = Path("chroma_db")
     sqlite_path: Path = Path("data/ps.db")
     docs_dir: Path = Path("data/docs")
+    collection_name: str = "ps_docs"
+    chunk_size: int = 500
+    chunk_overlap: int = 50
 
 
 def load_settings(env_path: Path | str | None = None) -> Settings:
@@ -41,4 +44,7 @@ def load_settings(env_path: Path | str | None = None) -> Settings:
         chroma_dir=Path(os.getenv("CHROMA_DIR", "chroma_db")),
         sqlite_path=Path(os.getenv("SQLITE_PATH", "data/ps.db")),
         docs_dir=Path(os.getenv("DOCS_DIR", "data/docs")),
+        collection_name=os.getenv("CHROMA_COLLECTION", "ps_docs").strip() or "ps_docs",
+        chunk_size=int(os.getenv("CHUNK_SIZE", "500")),
+        chunk_overlap=int(os.getenv("CHUNK_OVERLAP", "50")),
     )

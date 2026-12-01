@@ -61,3 +61,48 @@ This file is updated after every prompt so you can follow **what was built**, **
   INNER JOIN reports AS l ON c.duplicate_of = l.id;
   ```
 - **Why docs are 300–600 words with concrete facts**: Small, fact-dense documents (with specific error codes like `NSR-API-429` and SLAs like `15 minutes`) give us clear ground truth when testing vector chunking and citation accuracy later.
+
+---
+
+## Prompt 4 — Vector Ingestion & Retrieval (`src/psagent/ingest.py` & `retriever.py`)
+
+### How It Works From the Foundation
+
+1. **Configuration (`src/psagent/config.py`)**:
+   - Added `collection_name` (`"ps_docs"`), `chunk_size` (`500`), and `chunk_overlap` (`50`) to the frozen `Settings` dataclass so chunking and ChromaDB collection settings come from `.env` with safe defaults.
+
+2. **Chunking (`chunk_text` & `load_markdown_chunks` in `ingest.py`)**:
+   - Every `.md` file in `data/docs/` is read in sorted filename order and split into whitespace-token windows of size `chunk_size` (default `500`) advancing by `step = chunk_size - overlap` (default `450`).
+   - **Why overlapping windows?** If a key answer sits right near token 500, a `50`-token overlap ensures neither chunk cuts the sentence in half without context.
+   - Each chunk carries metadata: `source` (the `.md` filename, e.g. `02_erp_api_based_exchange_runbook.md`) and `chunk_index` (`0, 1, ...`), plus a deterministic ID `f"{source}::chunk_{chunk_index}"`.
+
+3. **Two Swappable Embedders Behind One Protocol (`Embedder`)**:
+   - **`LocalEmbedder` (`EMBEDDER=local`)**: Lazy-imports `sentence_transformers.SentenceTransformer("all-MiniLM-L6-v2")` and produces normalized 384-dim semantic vectors. Lazy import means tests using `FakeEmbedder` never pay PyTorch startup time.
+   - **`FakeEmbedder` (`EMBEDDER=fake`)**: Uses deterministic SHA-256 **feature hashing** over words and hyphenated codes (like `nsr-api-429`, `erp-2012`, `sev-1`) into a 256-dim L2-normalized vector. Because shared words land in the same hashed buckets, `FakeEmbedder` preserves real keyword similarity completely offline with zero model downloads!
+
+4. **Idempotent Persistent Storage in ChromaDB (`chroma_db/`)**:
+   - `get_chroma_collection()` opens `chromadb.PersistentClient(path=...)` with `metadata={"hnsw:space": "cosine"}`.
+   - `ingest_docs()` computes all current `chunk_id`s, deletes any stale IDs left over from deleted files or changed `chunk_size`, and calls `collection.upsert(...)`. Re-running `python -m psagent.ingest` produces zero duplicates.
+
+5. **Query-Time Retrieval (`retriever.search(query, k)`)**:
+   - Embeds the user's question with the active embedder, clamps `n_results = min(k, collection.count())` so small collections never fail, queries ChromaDB, and converts cosine distance into similarity (`similarity = 1.0 - distance`).
+   - Returns `list[RetrievedChunk(text, source, chunk_index, similarity)]` sorted highest similarity first.
+   - Both modules provide CLIs:
+     - `python -m psagent.ingest`
+     - `python -m psagent.retriever "your question"`
+
+### How We Plan to Connect the Next Pieces
+
+- **Next — Structured SQL Tool (`sql_tool.py`)**: Right alongside `retriever.search` (for unstructured `.md` playbooks), we will build a read-only SQLite query tool for `data/ps.db` (`customers`, `implementations`, `tickets`, `reports`) that rejects any non-`SELECT`/`WITH` statements and exposes the database schema to the agent.
+- **Swappable LLM Interface (`llm.py`)**: A small provider abstraction (supporting Gemini via `google-genai` and an offline `FakeLLM` for tests) capable of returning either a tool call or a final cited response.
+- **Tool Registry & Agent Loop (`tools.py` + `agent.py`)**: Will register both `search_docs` (calling `retriever.search`) and `query_sql` (calling `sql_tool`), allowing the LLM to call multiple tools in sequence (e.g., look up a customer's `erp_system` in SQLite, then look up that ERP's error runbook in ChromaDB) and synthesize an answer with `[source]` and SQL citations.
+
+---
+
+## Prompt 5 — Fixing CI `ruff` Line-Length Errors (`E501`) & Pushing
+
+### What Happened
+- GitHub Actions (`lint-and-test`) failed on `ruff check .` with two `E501 Line too long (> 100)` errors in `scripts/make_mock_data.py`:
+  1. Line 328 (102 chars) inside the Playwright markdown string.
+  2. Line 795 (101 chars) in `_seed_implementations()`.
+- We scanned all `.py` files in the repository, wrapped both lines under 100 characters, re-ran `scripts/make_mock_data.py` to keep `data/docs/` in sync, and pushed the fix alongside the `ingest.py` / `retriever.py` work so CI passes cleanly.
