@@ -9,4 +9,9 @@ COPY . .
 
 ENV PYTHONPATH=/app/src
 
-CMD ["streamlit", "run", "app/streamlit_app.py", "--server.address=0.0.0.0"]
+ARG EMBEDDER=local
+RUN python scripts/make_mock_data.py && EMBEDDER=${EMBEDDER} python -m psagent.ingest
+
+EXPOSE 8501
+
+CMD ["streamlit", "run", "app/streamlit_app.py", "--server.port=8501", "--server.address=0.0.0.0"]

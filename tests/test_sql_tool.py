@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from psagent.sql_tool import describe_schema, run_select
+from psagent.sql_tool import SqlResult, describe_schema, run_select
 from scripts.make_mock_data import create_database
 
 
@@ -141,3 +141,13 @@ def test_run_select_timeout_aborts_expensive_query(seeded_db: Path) -> None:
     assert not result.ok
     assert result.error is not None
     assert "timed out" in result.error.lower()
+
+
+def test_sql_result_format_for_llm(seeded_db: Path) -> None:
+    """Verify SqlResult.format_for_llm handles empty, normal, and truncated results."""
+    empty = run_select("SELECT id FROM customers WHERE id = -1", db_path=seeded_db)
+    assert empty.ok
+    assert "Rows: 0" in empty.format_for_llm()
+
+    truncated = SqlResult(columns=["id"], rows=[(i,) for i in range(100)], truncated=True)
+    assert "truncated at 100 rows" in truncated.format_for_llm()

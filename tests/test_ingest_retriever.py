@@ -9,6 +9,7 @@ import pytest
 
 from psagent import ingest, retriever
 from psagent.config import Settings
+from scripts.make_mock_data import write_markdown_docs
 
 
 def test_chunk_text_overlap_and_validation() -> None:
@@ -133,3 +134,42 @@ def test_retriever_handles_empty_collection_and_invalid_k(tmp_path: Path) -> Non
 
     with pytest.raises(ValueError):
         retriever.search("anything", k=0, settings=settings)
+
+
+def test_build_embedder_validation() -> None:
+    """Verify build_embedder selects FakeEmbedder, LocalEmbedder, or raises."""
+    assert isinstance(ingest.build_embedder("fake"), ingest.FakeEmbedder)
+    assert isinstance(ingest.build_embedder("local"), ingest.LocalEmbedder)
+    with pytest.raises(ValueError):
+        ingest.build_embedder("unknown")
+
+
+def test_ingest_and_search_full_mock_corpus(tmp_path: Path) -> None:
+    """Verify multi-chunk ingestion and retrieval across all 14 mock docs offline."""
+    docs_dir = tmp_path / "docs"
+    chroma_dir = tmp_path / "chroma_db"
+    write_markdown_docs(docs_dir)
+
+    settings = Settings(
+        embedder="fake",
+        docs_dir=docs_dir,
+        chroma_dir=chroma_dir,
+        collection_name="test_full_corpus",
+        chunk_size=180,
+        chunk_overlap=30,
+    )
+    stats = ingest.ingest_docs(settings=settings)
+    assert stats["files"] == 14
+    assert stats["chunks"] > 14
+
+    hits_sla = retriever.search(
+        "SEV-1 15 minutes acknowledgement #inc-war-room",
+        k=3,
+        settings=settings,
+    )
+    assert hits_sla
+    assert hits_sla[0].source == "09_incident_escalation_policy.md"
+
+    hits_pw = retriever.search("Playwright @quarantine wait_for_timeout", k=3, settings=settings)
+    assert hits_pw
+    assert hits_pw[0].source == "05_test_automation_playwright_guidelines.md"

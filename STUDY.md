@@ -253,3 +253,33 @@ Every layer of `ps-knowledge-agent` now shares the exact same core modules:
 - **Consumers**:
   1. Built-in explicit agent loop (`agent.py` + `llm.py`) → CLI, `app/streamlit_app.py`, and `eval/run_eval.py`.
   2. External MCP clients (`mcp_server.py`) → Claude Desktop / MCP Inspector.
+
+---
+
+## Prompt 11 — Offline Test Suite, GitHub Actions CI, and Docker Packaging
+
+### How It Works From the Foundation
+
+1. **100% Offline Test Guardrails (`tests/conftest.py` + `tests/*.py`)**:
+   - `tests/conftest.py` defines an `autouse=True` fixture that pins `LLM_PROVIDER=fake`, `EMBEDDER=fake`, and clears `GEMINI_API_KEY` before every test so tests never touch external APIs or download HuggingFace weights.
+   - Added coverage across all core modules:
+     - `ingest` & `retriever`: overlapping chunking, `build_embedder`, `FakeEmbedder` determinism, idempotent upserts + stale cleanup, and full 14-doc corpus retrieval.
+     - `sql_tool`: schema inspection, valid `SELECT`/`JOIN` queries, `LIMIT 100` truncation, 21 malicious query patterns, timeouts, and `SqlResult.format_for_llm()`.
+     - `agent` & `llm`: docs-only, SQL-only, two-tool (SQL + docs), SQL error self-correction, `MAX_STEPS=6` stop, input validation, and Gemini response parsing.
+
+2. **Continuous Integration (`.github/workflows/ci.yml`)**:
+   - Triggers on every `push` and `pull_request` using `ubuntu-latest` and Python `3.11` (with `pip` caching).
+   - Runs `ruff check .` to catch style/import/line-length bugs and `pytest -v` with `EMBEDDER=fake` and `LLM_PROVIDER=fake`.
+
+3. **Container Packaging (`Dockerfile` + `.dockerignore`)**:
+   - `.dockerignore` excludes `.env` (secrets), `.venv/`, `.git/`, caches, and local databases so secrets never enter the image and builds stay small.
+   - `Dockerfile` installs `requirements.txt`, generates NorthStar Rev mock docs and `data/ps.db` via `scripts/make_mock_data.py`, runs `python -m psagent.ingest` to bake `chroma_db/` into the image, exposes port `8501`, and launches `streamlit run app/streamlit_app.py`.
+
+---
+
+## Prompt 12 — Fixing CI `ruff` Import Sorting (`I001`)
+
+### What Happened
+- GitHub Actions (`lint-and-test`) failed on `ruff check .` with `I001` (*Organize imports*) because `pyproject.toml` listed `src = ["src", "tests", "app", "scripts", "eval"]` instead of marking the repo root `"."` and `known-first-party = ["psagent", "app", "scripts", "eval"]`.
+- Without that setting, Ruff recognized `psagent` (inside `src/`) as first-party, but treated `scripts` and `eval` as third-party packages alongside `pytest`.
+- We updated `[tool.ruff]` (`src = ["src", "."]`) and added `[tool.ruff.lint.isort]` (`known-first-party = ["psagent", "app", "scripts", "eval"]`) in `pyproject.toml`, fixed a stray blank line in `tests/test_agent.py` imports, and pushed to trigger a clean CI run.

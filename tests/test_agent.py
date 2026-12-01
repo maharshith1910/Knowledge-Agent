@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from psagent.agent import MAX_STEPS, SYSTEM_PROMPT, run_agent
 from psagent.config import Settings
 from psagent.ingest import ingest_docs
-from psagent.llm import FakeLLM, LLMResponse, ToolCall
+from psagent.llm import FakeLLM, LLMResponse, ToolCall, _from_gemini_response, build_llm
 from psagent.tools import TOOL_SPECS, build_tools, execute_tool
 from scripts.make_mock_data import generate_mock_data
 
@@ -181,3 +182,74 @@ def test_agent_stops_at_max_steps(agent_settings: Settings) -> None:
     assert len(result.trace) == MAX_STEPS
     assert len(llm.calls) == MAX_STEPS
     assert "6" in result.final_answer
+
+
+def test_agent_recovers_from_sql_error(agent_settings: Settings) -> None:
+    """Verify agent passes SQL errors back to LLM so it can self-correct."""
+    llm = FakeLLM(
+        [
+            LLMResponse(
+                tool_calls=(
+                    ToolCall(
+                        name="run_sql",
+                        arguments={"sql": "SELECT bad_col FROM customers"},
+                        call_id="c1",
+                    ),
+                )
+            ),
+            LLMResponse(
+                tool_calls=(
+                    ToolCall(
+                        name="run_sql",
+                        arguments={"sql": "SELECT COUNT(*) AS total FROM customers"},
+                        call_id="c2",
+                    ),
+                )
+            ),
+            LLMResponse(text="There are 30 customers (`SELECT COUNT(*) AS total FROM customers`)."),
+        ]
+    )
+
+    result = run_agent("How many customers exist?", llm=llm, settings=agent_settings)
+
+    assert result.stopped_reason == "completed"
+    assert len(result.trace) == 2
+    assert "bad_col" in result.trace[0].result_preview
+    assert "30" in result.final_answer
+
+
+def test_agent_and_llm_validation_helpers(agent_settings: Settings) -> None:
+    """Verify input validation, FakeLLM exhaustion, and response parsing helpers."""
+    with pytest.raises(ValueError):
+        run_agent("   ", llm=FakeLLM([]), settings=agent_settings)
+    with pytest.raises(ValueError):
+        run_agent("hi", llm=FakeLLM([]), settings=agent_settings, max_steps=0)
+    with pytest.raises(ValueError):
+        build_llm(Settings(llm_provider="gemini", gemini_api_key=""))
+    with pytest.raises(ValueError):
+        build_llm(Settings(llm_provider="unknown"))
+
+    empty_llm = FakeLLM([])
+    with pytest.raises(RuntimeError):
+        empty_llm.generate(system_prompt="sys", messages=[], tools=[])
+
+    fake_raw = SimpleNamespace(
+        candidates=[
+            SimpleNamespace(
+                content=SimpleNamespace(
+                    parts=[
+                        SimpleNamespace(
+                            function_call=SimpleNamespace(name="describe_database", args={}),
+                            text=None,
+                        ),
+                        SimpleNamespace(function_call=None, text="Checking schema."),
+                    ]
+                )
+            )
+        ]
+    )
+    parsed = _from_gemini_response(fake_raw)
+    assert parsed.text == "Checking schema."
+    assert parsed.tool_calls == (
+        ToolCall(name="describe_database", arguments={}, call_id="call_0"),
+    )

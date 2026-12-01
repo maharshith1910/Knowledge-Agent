@@ -69,6 +69,24 @@ npx @modelcontextprotocol/inspector .\.venv\Scripts\python.exe -m psagent.mcp_se
 
 In the Inspector UI, connect via **STDIO**, list tools, and test calling `describe_database`, `run_sql`, and `search_docs`.
 
+## Docker
+
+Build the image (installs dependencies, generates NorthStar Rev mock data, and runs ChromaDB ingestion):
+
+```powershell
+docker build -t ps-knowledge-agent .
+```
+
+*(Optional fast offline build without downloading `all-MiniLM-L6-v2`: `docker build --build-arg EMBEDDER=fake -t ps-knowledge-agent .`)*
+
+Run the Streamlit app on port `8501` using your `.env` configuration:
+
+```powershell
+docker run --rm -p 8501:8501 --env-file .env ps-knowledge-agent
+```
+
+Then open [http://localhost:8501](http://localhost:8501) in your browser.
+
 ## Lint and Test
 
 ```powershell
