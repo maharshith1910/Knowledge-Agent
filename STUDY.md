@@ -106,3 +106,35 @@ This file is updated after every prompt so you can follow **what was built**, **
   1. Line 328 (102 chars) inside the Playwright markdown string.
   2. Line 795 (101 chars) in `_seed_implementations()`.
 - We scanned all `.py` files in the repository, wrapped both lines under 100 characters, re-ran `scripts/make_mock_data.py` to keep `data/docs/` in sync, and pushed the fix alongside the `ingest.py` / `retriever.py` work so CI passes cleanly.
+
+---
+
+## Prompt 6 — Read-Only SQLite Tool (`src/psagent/sql_tool.py`)
+
+### How It Works From the Foundation
+
+1. **Schema Discovery (`describe_schema()`)**:
+   - Opens `data/ps.db` in read-only URI mode (`file:///...?mode=ro`), lists all non-system tables from `sqlite_master`, inspects column definitions via `PRAGMA table_info`, and fetches **2 sample rows** per table.
+   - Formats the schema as clean text (`Table`, `Columns`, `Sample rows`) so the LLM knows exact table/column names and value formats (such as `'SAP S/4HANA'` or `'SEV-1'`) before writing SQL.
+
+2. **Defense-in-Depth Guardrails in `run_select(sql)`**:
+   Because an LLM generates SQL dynamically, we never trust a single check—we stack **four layers of protection**:
+   - **Layer 1 — Lexical Scanner & Quote Masking (`_scan_and_mask_sql` + `validate_select_sql`)**:
+     - Rejects `--` line comments, `/* ... */` block comments, and unterminated quotes so attackers cannot hide a second statement or bypass keyword checks with `SEL/**/ECT`.
+     - Rejects embedded semicolons (`;` chaining like `SELECT 1; DROP TABLE customers`), allowing at most one trailing `;`.
+     - Requires the statement to start directly with `SELECT` and rejects DDL/DML/control keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `ATTACH`, `PRAGMA`, etc.) outside quoted string literals.
+   - **Layer 2 — OS Read-Only Connection (`?mode=ro`)**:
+     - Opens SQLite via `db_path.resolve().as_uri() + "?mode=ro"`, so SQLite refuses writes at the file-handle level.
+   - **Layer 3 — C-Level SQLite Authorizer (`conn.set_authorizer`)**:
+     - Intercepts SQLite's own parser before execution and allows only `SQLITE_SELECT`, `SQLITE_READ`, and safe `SQLITE_FUNCTION` actions.
+   - **Layer 4 — Row Limit (`LIMIT 100`) & Execution Timeout**:
+     - Wraps the validated query as `SELECT * FROM (<cleaned_sql>) AS _ps_subquery LIMIT 101`, returning at most `100` rows while accurately flagging `truncated=True` if row 101 exists.
+     - Attaches `conn.set_progress_handler(...)` checked every 10,000 SQLite VM steps so expensive cross-joins abort within `timeout_seconds` (default `5.0s`).
+
+3. **LLM-Friendly Error Recovery (`SqlResult`)**:
+   - Instead of crashing with Python tracebacks, `run_select` returns `SqlResult(columns, rows, error, truncated)`. Syntax errors, missing columns, rejected keywords, or timeouts return readable `error` text (e.g., suggesting `describe_schema()`) so the agent can fix its query on the next turn.
+
+### How We Plan to Connect the Next Pieces
+
+- **Next — Swappable LLM Interface (`llm.py`)**: Define a small `LLMProvider` interface returning either text or tool calls, backed by Gemini (`google-genai`) for real runs and a deterministic `FakeLLM` for offline tests.
+- **Tool Wiring (`tools.py`) & Agent Loop (`agent.py`)**: Expose `search_docs` (`retriever.search`), `describe_db_schema` (`sql_tool.describe_schema`), and `run_sql` (`sql_tool.run_select`) so the agent can inspect schema, run SQL, search markdown runbooks, and cite both sources in one answer.
