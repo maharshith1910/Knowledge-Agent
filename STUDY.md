@@ -199,3 +199,30 @@ This file is updated after every prompt so you can follow **what was built**, **
 
 - **Next — MCP Server (`src/psagent/mcp_server.py`)**: Expose `search_docs`, `describe_database`, and `run_sql` as Model Context Protocol tools so external AI clients can use the same verified backend.
 - **Streamlit Web UI (`app/streamlit_app.py`)**: Interactive chat interface calling `run_agent()`, displaying `[source: filename]` citations, expandable SQL queries, and step-by-step tool traces.
+
+---
+
+## Prompt 9 — Streamlit Chat Interface (`app/streamlit_app.py`)
+
+### How It Works From the Foundation
+
+1. **Path & Import Safety**:
+   - Adds `src/` to `sys.path` if not already present so `streamlit run app/streamlit_app.py` works immediately without requiring `PYTHONPATH=src`.
+   - Wraps UI rendering inside `main()` guarded by `if __name__ == "__main__":` so importing `app.streamlit_app` in unit tests never executes Streamlit page state.
+
+2. **Transparent Agent Reasoning (`_render_trace`)**:
+   - Every assistant reply is stored in `st.session_state["messages"]` together with its `AgentStep` trace, `steps_used`, and `stopped_reason`.
+   - For each answer (including previous turns in chat history), an expandable **"Agent trace"** section lists every tool call (`search_docs`, `describe_database`, `run_sql`), formatted JSON arguments, and the `result_preview` so users can watch the agent decide.
+
+3. **Sidebar Controls (`_render_sidebar`)**:
+   - **Fictional-data disclaimer**: Clearly states that all NorthStar Rev playbooks and operational records are 100% synthetic mock data.
+   - **Re-run ingestion button**: Invokes `ingest_docs(settings=settings)` inside a spinner and reports indexed file/chunk counts.
+   - **Example questions**: One-click buttons covering docs-only, SQL-only, and two-tool prompts.
+
+4. **Friendly Error Handling (`format_friendly_error`)**:
+   - Catches missing `GEMINI_API_KEY`, rate-limit (`429` / quota), authentication (`401`/`403`), and missing ChromaDB/SQLite errors and displays clean, actionable guidance in `st.error(...)` instead of raw Python tracebacks.
+
+### How We Plan to Connect the Next Pieces
+
+- **Next — MCP Server (`src/psagent/mcp_server.py`)**: Expose `search_docs`, `describe_database`, and `run_sql` over the Model Context Protocol (`mcp`) so external IDEs and desktop clients can invoke NorthStar Rev tools directly.
+- **Final Polish (`README.md` & CI)**: Document full setup, ingestion, Streamlit UI, evaluation, and MCP usage end-to-end.
