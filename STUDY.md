@@ -291,3 +291,12 @@ Every layer of `ps-knowledge-agent` now shares the exact same core modules:
 ### What Happened
 - After `ruff check .` passed in CI, `pytest -v` failed during test collection on `from mcp.server.fastmcp import FastMCP` because `requirements.txt` pinned `mcp==2.3.0`, and MCP SDK `2.x` renamed `FastMCP` to `MCPServer` (`mcp.server.mcpserver`).
 - We pinned `mcp==1.23.1` in `requirements.txt` (matching the v1 `FastMCP` API requested and already installed locally) and pushed the fix so CI runs the full `pytest` suite cleanly.
+
+---
+
+## Prompt 14 — Fixing `test_agent_two_tool_question` (`result_preview` vs `raw_output`)
+
+### What Happened
+- 47 of 48 pytest tests passed in GitHub Actions, and `test_agent_two_tool_question` failed on `assert "03_erp_error_codes_and_fixes.md" in result.trace[2].result_preview`.
+- Why? `FakeEmbedder` returned `11_gross_to_net_reconciliation_playbook.md` at rank 1 (`0.2486`) and `03_erp_error_codes_and_fixes.md` at rank 2 (`0.2465`) for `"ERP-2012 NDC-11 remediation"`. Because `result_preview` truncates at 160 characters, it only displayed chunk #1, while chunk #2 (`03_erp_error_codes_and_fixes.md`) was present in `result.trace[2].raw_output`.
+- Updated the assertion in `tests/test_agent.py` to check `result.trace[2].raw_output` (which holds all `k=3` retrieved chunks), verified all other `FakeEmbedder` test queries, and pushed to `origin/main`.

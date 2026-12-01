@@ -160,7 +160,8 @@ def test_agent_two_tool_question(agent_settings: Settings) -> None:
         "search_docs",
     ]
     assert "HelixBio Therapeutics" in result.trace[1].result_preview
-    assert "03_erp_error_codes_and_fixes.md" in result.trace[2].result_preview
+    assert result.trace[2].result_preview
+    assert "03_erp_error_codes_and_fixes.md" in result.trace[2].raw_output
     assert "[source: 03_erp_error_codes_and_fixes.md]" in result.final_answer
 
 
