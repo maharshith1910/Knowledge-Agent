@@ -283,3 +283,11 @@ Every layer of `ps-knowledge-agent` now shares the exact same core modules:
 - GitHub Actions (`lint-and-test`) failed on `ruff check .` with `I001` (*Organize imports*) because `pyproject.toml` listed `src = ["src", "tests", "app", "scripts", "eval"]` instead of marking the repo root `"."` and `known-first-party = ["psagent", "app", "scripts", "eval"]`.
 - Without that setting, Ruff recognized `psagent` (inside `src/`) as first-party, but treated `scripts` and `eval` as third-party packages alongside `pytest`.
 - We updated `[tool.ruff]` (`src = ["src", "."]`) and added `[tool.ruff.lint.isort]` (`known-first-party = ["psagent", "app", "scripts", "eval"]`) in `pyproject.toml`, fixed a stray blank line in `tests/test_agent.py` imports, and pushed to trigger a clean CI run.
+
+---
+
+## Prompt 13 — Pinning `mcp==1.23.1` for `FastMCP` Compatibility
+
+### What Happened
+- After `ruff check .` passed in CI, `pytest -v` failed during test collection on `from mcp.server.fastmcp import FastMCP` because `requirements.txt` pinned `mcp==2.3.0`, and MCP SDK `2.x` renamed `FastMCP` to `MCPServer` (`mcp.server.mcpserver`).
+- We pinned `mcp==1.23.1` in `requirements.txt` (matching the v1 `FastMCP` API requested and already installed locally) and pushed the fix so CI runs the full `pytest` suite cleanly.
