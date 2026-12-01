@@ -1,1 +1,10 @@
 .env
+chroma_db/
+data/ps.db
+__pycache__/
+*.py[cod]
+chroma_db/
+data/ps.db
+__pycache__/
+*.py[cod]
+.venv/

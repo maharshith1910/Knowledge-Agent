@@ -1,0 +1,17 @@
+[project]
+name = "ps-knowledge-agent"
+version = "0.1.0"
+description = "Agentic RAG system for NorthStar Rev Professional Services (mock data)."
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests", "app", "scripts", "eval"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
